@@ -31,16 +31,18 @@ import ServiceIcon from "../ServiceIcon";
 import { downloadICS, googleCalendarUrl } from "@/lib/calendar";
 import { bookingMessageToAdmin, waLink } from "@/lib/whatsapp";
 import { SHOP } from "@/lib/constants";
+import { isValidBOPhone, nationalBO } from "@/lib/phone";
 
 interface Props {
   services: ServiceDTO[];
   hours: BusinessHourDTO[];
   closedDates: { id: number; date: string; reason: string }[];
   adminPhone: string;
+  shopAddress?: string;
   onBooked?: () => void;
 }
 
-export default function BookingWizard({ services, hours, closedDates, adminPhone, onBooked }: Props) {
+export default function BookingWizard({ services, hours, closedDates, adminPhone, shopAddress, onBooked }: Props) {
   const [step, setStep] = useState(1);
   const [serviceId, setServiceId] = useState<number | null>(null);
   const [date, setDate] = useState<string>("");
@@ -56,6 +58,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
   const [weekOffset, setWeekOffset] = useState(0);
 
   const service = useMemo(() => services.find((s) => s.id === serviceId) ?? null, [services, serviceId]);
+  const address = shopAddress || SHOP.address;
 
   const hoursByDay = useMemo(() => {
     const m = new Map<number, BusinessHourDTO>();
@@ -123,7 +126,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
 
   const canNext1 = !!service;
   const canNext2 = !!date && !!time;
-  const canConfirm = canNext1 && canNext2 && name.trim().length >= 2 && phone.replace(/\D/g, "").length >= 9;
+  const canConfirm = canNext1 && canNext2 && name.trim().length >= 2 && isValidBOPhone(phone);
 
   async function confirm() {
     if (!canConfirm || !service) return;
@@ -137,7 +140,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
         date,
         time,
         clientName: name.trim(),
-        clientPhone: phone.replace(/[^\D]/g, "").length ? phone : phone,
+        clientPhone: nationalBO(phone),
       };
       const res = await fetch("/api/bookings", {
         method: "POST",
@@ -159,6 +162,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
           time: booking.time,
           durationMin: service.durationMin,
           clientName: booking.clientName,
+          location: address,
         });
       }, 600);
 
@@ -177,6 +181,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
               clientName: booking.clientName,
               clientPhone: booking.clientPhone,
               price: booking.price,
+              address,
             }),
             meta: { bookingId: booking.id },
           }),
@@ -217,6 +222,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
           clientName: done.clientName,
           clientPhone: done.clientPhone,
           price: done.price,
+          address,
         })
       )
     : "";
@@ -271,7 +277,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
         {step === 1 && (
           <div className="animate-fade-up">
             <h3 className="font-display text-xl sm:text-2xl mb-1">Elige tu servicio</h3>
-            <p className="text-sm text-[#F5F2EB]/55 mb-5">Precios con IVA · Duración aproximada</p>
+            <p className="text-sm text-[#F5F2EB]/55 mb-5">Precios en bolivianos · Duración aproximada</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {services.length === 0 && (
                 <p className="text-sm text-white/50">Cargando servicios…</p>
@@ -399,7 +405,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
               </p>
               {!date && <p className="text-sm text-white/40">Primero elige un día abierto en el calendario.</p>}
               {date && slots.length === 0 && (
-                <p className="text-sm text-white/40">Sin huecos este día. Prueba con otra fecha.</p>
+                <p className="text-sm text-white/40">Sin huecos este día. Intenta con otra fecha.</p>
               )}
               <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
                 {slots.map((s) => {
@@ -475,29 +481,35 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
 
             <label className="block text-sm mb-1.5 text-[#F5F2EB]/75">
               <User size={14} className="inline mr-1.5 -mt-0.5 text-[#D4A94E]" />
-              Nombre
+              Nombre completo
             </label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Javier Ruiz"
+              placeholder="Ej. Juan Pérez"
               className="input-dark mb-4"
               autoComplete="name"
             />
             <label className="block text-sm mb-1.5 text-[#F5F2EB]/75">
               <Phone size={14} className="inline mr-1.5 -mt-0.5 text-[#D4A94E]" />
-              WhatsApp
+              Celular / WhatsApp (Bolivia)
             </label>
-            <input
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Ej. 612345678"
-              inputMode="tel"
-              className="input-dark"
-              autoComplete="tel"
-            />
+            <div className="flex items-stretch gap-2">
+              <span className="shrink-0 inline-flex items-center px-3.5 rounded-xl bg-[#D4A94E]/10 border border-[#D4A94E]/30 text-[#E3C77F] text-sm font-semibold">
+                +591
+              </span>
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 8))}
+                placeholder="70012345"
+                inputMode="numeric"
+                maxLength={8}
+                className="input-dark"
+                autoComplete="tel"
+              />
+            </div>
             <p className="text-xs text-white/35 mt-1.5">
-              Con este número entrarás también al Portal de Miembros 8+1.
+              8 dígitos · Con este número entrarás también al Portal de Miembros 8+1.
             </p>
 
             <div className="flex justify-between mt-6">
@@ -529,7 +541,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
               <span className="font-semibold">{done.time}</span>
             </p>
             <p className="text-xs text-white/40 mt-1">
-              {SHOP.address} · Hemos descargado el .ics y avisado a la barbería.
+              {address} · Hemos descargado el .ics y avisado a la barbería.
             </p>
 
             <div className="grid sm:grid-cols-2 gap-2.5 mt-6 text-left">
@@ -540,6 +552,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
                   time: done.time,
                   durationMin: service?.durationMin ?? 30,
                   clientName: done.clientName,
+                  location: address,
                 })}
                 target="_blank"
                 rel="noreferrer"
@@ -555,6 +568,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
                     time: done.time,
                     durationMin: service?.durationMin ?? 30,
                     clientName: done.clientName,
+                    location: address,
                   })
                 }
                 className="btn-ghost px-4 py-3 text-sm inline-flex items-center justify-center gap-2"
@@ -586,7 +600,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
             <div className="mt-6 rounded-2xl border border-[#D4A94E]/25 bg-[#D4A94E]/5 p-4 text-sm">
               <p className="text-[#E3C77F] font-semibold">¿Sabías que cada corte suma un sello?</p>
               <p className="text-white/55 text-[0.85rem] mt-1">
-                Entra al Portal de Miembros con tu WhatsApp <span className="font-mono">{done.clientPhone}</span> y
+                Entra al Portal de Miembros con tu WhatsApp <span className="font-mono">+591 {done.clientPhone}</span> y
                 acumula 8 sellos para un corte gratis.
               </p>
               <a href="/miembros" className="inline-block mt-2 text-[#E3C77F] underline underline-offset-4 text-[0.85rem]">

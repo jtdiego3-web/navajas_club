@@ -21,11 +21,13 @@ import {
   Phone,
   ChevronLeft,
   Settings2,
+  Stamp,
+  PenLine,
 } from "lucide-react";
 import Logo from "@/components/Logo";
 import ServiceIcon from "@/components/ServiceIcon";
 import {
-  ADMIN_CREDENTIALS,
+  ADMIN_AUTH,
   BookingDTO,
   BusinessHourDTO,
   ServiceDTO,
@@ -35,9 +37,10 @@ import {
   formatPrice,
 } from "@/lib/constants";
 import { LS_KEYS, readJSON, writeJSON } from "@/lib/store";
-import { adminToClientMessage, waLink } from "@/lib/whatsapp";
+import { adminToClientMessage, cutApprovedMessage, waLink } from "@/lib/whatsapp";
+import { toIntlBO } from "@/lib/phone";
 
-type Tab = "bookings" | "services" | "images" | "hours" | "settings";
+type Tab = "bookings" | "cuts" | "services" | "images" | "hours" | "content" | "settings";
 
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -53,13 +56,12 @@ export default function AdminPage() {
   }, []);
 
   function login() {
-    // CREDENCIALES DE PRUEBA: admin / 2024 (visibles para testear)
-    if (user.trim() === ADMIN_CREDENTIALS.user && pin.trim() === ADMIN_CREDENTIALS.pin) {
+    if (user.trim() === ADMIN_AUTH.user && pin.trim() === ADMIN_AUTH.pass) {
       sessionStorage.setItem("navajas_admin", "1");
       setAuthed(true);
       setLoginError("");
     } else {
-      setLoginError("Credenciales incorrectas. Prueba con admin / 2024.");
+      setLoginError("Credenciales incorrectas.");
     }
   }
 
@@ -74,23 +76,13 @@ export default function AdminPage() {
           </div>
           <div className="vintage-card rounded-3xl p-6 sm:p-8">
             <label className="block text-sm mb-1.5 text-white/70">Usuario</label>
-            <input value={user} onChange={(e) => setUser(e.target.value)} placeholder="admin" className="input-dark mb-3" onKeyDown={(e) => e.key === "Enter" && login()} />
-            <label className="block text-sm mb-1.5 text-white/70">PIN / Contraseña</label>
-            <input value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••" type="password" inputMode="numeric" className="input-dark mb-4" onKeyDown={(e) => e.key === "Enter" && login()} />
+            <input value={user} onChange={(e) => setUser(e.target.value)} placeholder="Ingresa tu usuario" autoComplete="username" className="input-dark mb-3" onKeyDown={(e) => e.key === "Enter" && login()} />
+            <label className="block text-sm mb-1.5 text-white/70">Contraseña</label>
+            <input value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Ingresa tu contraseña" type="password" autoComplete="current-password" className="input-dark mb-4" onKeyDown={(e) => e.key === "Enter" && login()} />
             {loginError && <p className="text-xs text-red-300 mb-3">{loginError}</p>}
             <button onClick={login} className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2">
               <Lock size={15} /> Entrar al panel
             </button>
-            {/* Credenciales visibles para testear, como pide el encargo */}
-            <div className="mt-4 rounded-xl border border-dashed border-[#D4A94E]/40 bg-[#D4A94E]/5 p-3 text-xs text-white/60 text-center">
-              🧪 Credenciales de prueba — <span className="font-mono text-[#E3C77F]">admin / 2024</span>
-              <button
-                onClick={() => { setUser("admin"); setPin("2024"); }}
-                className="block mx-auto mt-2 text-[#E3C77F] underline underline-offset-4"
-              >
-                Autocompletar
-              </button>
-            </div>
             <Link href="/" className="block text-center mt-4 text-xs text-white/40 hover:text-white">
               ← Volver a la web
             </Link>
@@ -107,10 +99,12 @@ export default function AdminPage() {
 function AdminShell({ tab, setTab, onLogout }: { tab: Tab; setTab: (t: Tab) => void; onLogout: () => void }) {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "bookings", label: "Reservas", icon: <CalendarDays size={17} /> },
+    { id: "cuts", label: "Cortes 8+1", icon: <Stamp size={17} /> },
     { id: "services", label: "Servicios", icon: <Scissors size={17} /> },
     { id: "images", label: "Fotos Home", icon: <ImageIcon size={17} /> },
     { id: "hours", label: "Horarios", icon: <Clock size={17} /> },
-    { id: "settings", label: "Ajustes", icon: <Settings2 size={17} /> },
+    { id: "content", label: "Contenido", icon: <PenLine size={17} /> },
+    { id: "settings", label: "Contacto", icon: <Settings2 size={17} /> },
   ];
 
   return (
@@ -153,9 +147,11 @@ function AdminShell({ tab, setTab, onLogout }: { tab: Tab; setTab: (t: Tab) => v
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {tab === "bookings" && <BookingsTab />}
+        {tab === "cuts" && <CutsTab />}
         {tab === "services" && <ServicesTab />}
         {tab === "images" && <ImagesTab />}
         {tab === "hours" && <HoursTab />}
+        {tab === "content" && <ContentTab />}
         {tab === "settings" && <SettingsTab />}
       </main>
     </div>
@@ -317,7 +313,7 @@ function BookingsTab() {
                       <div>
                         <p className="font-semibold">{b.clientName}</p>
                         <p className="text-xs text-white/50 font-mono inline-flex items-center gap-1">
-                          <Phone size={11} /> {b.clientPhone}
+                          <Phone size={11} /> +591 {b.clientPhone}
                         </p>
                         <p className="text-xs text-[#E3C77F] mt-0.5">{b.serviceName}</p>
                       </div>
@@ -330,7 +326,7 @@ function BookingsTab() {
                   <div className="flex flex-wrap gap-2 mt-3.5">
                     <a
                       href={waLink(
-                        b.clientPhone.startsWith("34") ? b.clientPhone : `34${b.clientPhone}`,
+                        toIntlBO(b.clientPhone),
                         adminToClientMessage({
                           clientName: b.clientName,
                           date: b.date,
@@ -526,7 +522,7 @@ function ServicesTab() {
             <textarea value={s.description} onChange={(e) => updateLocal(s.id, { description: e.target.value })} rows={2} className="input-dark mt-1 mb-2.5 !py-2 text-sm resize-none" />
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="text-xs text-white/50">Precio (€)</label>
+                <label className="text-xs text-white/50">Precio (Bs)</label>
                 <input type="number" min={0} value={s.price} onChange={(e) => updateLocal(s.id, { price: Number(e.target.value) })} className="input-dark mt-1 !py-2 text-sm" />
               </div>
               <div>
@@ -958,6 +954,298 @@ function HoursTab() {
   );
 }
 
+/* ================= CORTES 8+1 (aprobación) ================= */
+interface CutRequestDTO {
+  id: number;
+  memberId: number;
+  memberPhone: string;
+  memberName: string;
+  serviceName: string;
+  date: string;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+}
+
+function CutsTab() {
+  const [pending, setPending] = useState<CutRequestDTO[]>([]);
+  const [history, setHistory] = useState<CutRequestDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [msg, setMsg] = useState("");
+
+  const load = async () => {
+    try {
+      const [rp, ra] = await Promise.all([
+        fetch("/api/members/cut-requests?status=pending", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/members/cut-requests?status=all", { cache: "no-store" }).then((r) => r.json()),
+      ]);
+      if (rp.ok) setPending(rp.data);
+      if (ra.ok) setHistory((ra.data as CutRequestDTO[]).filter((c) => c.status !== "pending").slice(0, 20));
+    } catch {
+      /* sin red */
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, []);
+
+  async function decide(id: number, action: "approve" | "reject") {
+    if (action === "reject" && !confirm("¿Rechazar este corte? No sumará sello.")) return;
+    setBusyId(id);
+    setMsg("");
+    try {
+      const r = await fetch("/api/members/cut-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || "Error");
+      await load();
+      if (action === "approve") {
+        const m = j.member;
+        setMsg(
+          m
+            ? `✓ Corte aprobado. ${m.name || m.phone} ahora tiene ${m.stamps}/8 sellos${m.freeCutAvailable ? " 🎁 ¡CORTE GRATIS DESBLOQUEADO!" : ""}.`
+            : "✓ Corte aprobado."
+        );
+        // Aviso por WhatsApp al miembro
+        if (m) {
+          fetch("/api/whatsapp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: toIntlBO(m.phone),
+              kind: "cut_approved",
+              message: cutApprovedMessage({
+                name: m.name || "miembro",
+                stamps: m.stamps ?? 0,
+                freeCut: !!m.freeCutAvailable,
+              }),
+              meta: { cutRequestId: id },
+            }),
+          }).catch(() => {});
+        }
+      } else {
+        setMsg("Corte rechazado. No se sumó sello.");
+      }
+    } catch (e: unknown) {
+      setMsg(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div>
+      <h2 className="font-display text-2xl">Aprobación de cortes 8+1</h2>
+      <p className="text-sm text-white/50 mb-5">
+        Los miembros registran sus cortes y quedan pendientes hasta tu aprobación.{" "}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          {pending.length} pendiente(s)
+        </span>
+      </p>
+      {msg && (
+        <div className="mb-4 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 text-sm">
+          {msg}
+        </div>
+      )}
+      {loading && <p className="text-white/40 text-sm">Cargando…</p>}
+      {!loading && pending.length === 0 && (
+        <div className="vintage-card rounded-2xl p-10 text-center text-white/45">
+          Sin solicitudes pendientes. Los cortes que registren los miembros aparecerán aquí.
+        </div>
+      )}
+      <div className="grid gap-3 md:grid-cols-2">
+        {pending.map((c) => (
+          <div key={c.id} className="vintage-card rounded-2xl p-4 sm:p-5 border-l-4 !border-l-amber-400">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold">{c.memberName || "Miembro del club"}</p>
+                <p className="text-xs text-white/50 font-mono">+591 {c.memberPhone}</p>
+                <p className="text-sm text-[#E3C77F] mt-1">{c.serviceName || "Corte"}</p>
+                <p className="text-xs text-white/40 capitalize">{formatDateES(c.date)}</p>
+              </div>
+              <span className="text-[0.62rem] px-2.5 py-1 rounded-full border font-bold shrink-0 bg-amber-500/15 text-amber-300 border-amber-400/30">
+                PENDIENTE
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 mt-3.5">
+              <a
+                href={waLink(toIntlBO(c.memberPhone), `Hola ${c.memberName || "miembro"}, soy de *Navaja's Club* 💈 respecto a tu corte registrado.`)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#25D366] text-[#0b3d1f] hover:brightness-110"
+              >
+                <MessageCircle size={14} /> WhatsApp
+              </a>
+              <button
+                onClick={() => decide(c.id, "approve")}
+                disabled={busyId === c.id}
+                className="btn-gold inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
+              >
+                {busyId === c.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                Aprobar corte (+1 sello)
+              </button>
+              <button
+                onClick={() => decide(c.id, "reject")}
+                disabled={busyId === c.id}
+                className="btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 text-xs text-red-200"
+              >
+                <XCircle size={14} /> Rechazar
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {history.length > 0 && (
+        <div className="mt-8">
+          <h3 className="font-display text-lg mb-3 text-white/80">Decididos recientemente</h3>
+          <div className="space-y-2">
+            {history.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-black/30 border border-white/8 text-sm">
+                <span className="truncate">
+                  <span className="font-medium">{c.memberName || c.memberPhone}</span>{" "}
+                  <span className="text-white/40">· {c.serviceName || "Corte"} · <span className="capitalize">{formatDateES(c.date)}</span></span>
+                </span>
+                <span className={`text-[0.62rem] px-2.5 py-1 rounded-full font-bold shrink-0 ${c.status === "approved" ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/10 text-red-300"}`}>
+                  {c.status === "approved" ? "APROBADO" : "RECHAZADO"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ================= CONTENIDO HOME ================= */
+function ContentTab() {
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/settings", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.ok) setSettings(j.data);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function save() {
+    setSaving(true);
+    setMsg("");
+    try {
+      const r = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings }),
+      });
+      const j = await r.json();
+      setMsg(j.ok ? "✓ Contenido publicado en la Home." : "Error al guardar.");
+    } catch {
+      setMsg("Error al guardar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const groups: { title: string; fields: { key: string; label: string; long?: boolean }[] }[] = [
+    {
+      title: "Portada (Hero)",
+      fields: [
+        { key: "hero_kicker", label: "Antetítulo pequeño" },
+        { key: "hero_title_a", label: "Titular (línea 1)" },
+        { key: "hero_title_b", label: "Titular destacado (línea 2)" },
+        { key: "hero_subtitle", label: "Descripción principal", long: true },
+        { key: "marquee", label: "Marquesina (separar con comas)", long: true },
+      ],
+    },
+    {
+      title: "Servicios y Club 8+1",
+      fields: [
+        { key: "services_title", label: "Título de servicios" },
+        { key: "services_sub", label: "Descripción de servicios", long: true },
+        { key: "club_banner_title", label: "Título del banner 8+1" },
+        { key: "club_banner_sub", label: "Descripción del banner 8+1" },
+      ],
+    },
+    {
+      title: "Galería y Reservas",
+      fields: [
+        { key: "gallery_title", label: "Título de galería" },
+        { key: "gallery_sub", label: "Descripción de galería", long: true },
+        { key: "booking_title", label: "Título de reservas" },
+        { key: "booking_sub", label: "Descripción de reservas", long: true },
+      ],
+    },
+    {
+      title: "Ubicación y Pie",
+      fields: [
+        { key: "location_title", label: "Título de ubicación" },
+        { key: "location_sub", label: "Descripción de ubicación" },
+        { key: "location_note", label: "Nota bajo la dirección" },
+        { key: "footer_about", label: "Texto del pie de página", long: true },
+      ],
+    },
+  ];
+
+  return (
+    <div className="max-w-3xl">
+      <div className="flex items-center justify-between mb-1 gap-3">
+        <div>
+          <h2 className="font-display text-2xl">Contenido de la Home</h2>
+          <p className="text-sm text-white/50">Edita títulos y textos sin alterar el diseño.</p>
+        </div>
+        <button onClick={save} disabled={saving} className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2 shrink-0">
+          {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Publicar
+        </button>
+      </div>
+      {msg && <div className="my-4 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 text-sm">{msg}</div>}
+      {loading && <p className="text-white/40 text-sm mt-4">Cargando…</p>}
+      <div className="space-y-5 mt-4">
+        {groups.map((g) => (
+          <div key={g.title} className="vintage-card rounded-2xl p-5">
+            <h3 className="font-semibold mb-3 text-[#E3C77F]">{g.title}</h3>
+            <div className="space-y-3">
+              {g.fields.map((f) => (
+                <div key={f.key}>
+                  <label className="text-xs text-white/55">{f.label}</label>
+                  {f.long ? (
+                    <textarea
+                      value={settings[f.key] ?? ""}
+                      onChange={(e) => setSettings({ ...settings, [f.key]: e.target.value })}
+                      rows={2}
+                      className="input-dark mt-1 text-sm resize-none"
+                    />
+                  ) : (
+                    <input
+                      value={settings[f.key] ?? ""}
+                      onChange={(e) => setSettings({ ...settings, [f.key]: e.target.value })}
+                      className="input-dark mt-1 text-sm"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ================= AJUSTES ================= */
 function SettingsTab() {
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -985,24 +1273,27 @@ function SettingsTab() {
   }
 
   async function reseed() {
-    if (!confirm("¿Restaurar datos de prueba? Se borrarán los cambios actuales.")) return;
+    if (!confirm("¿Restaurar la configuración base? Se borrarán reservas, miembros y cambios actuales.")) return;
     setMsg("Restaurando…");
     const r = await fetch("/api/seed", { method: "POST" });
     const j = await r.json();
-    setMsg(j.ok ? "✓ Datos de prueba restaurados. Recarga la web." : `Error: ${j.error}`);
+    setMsg(j.ok ? "✓ Configuración base restaurada. Recarga la web." : `Error: ${j.error}`);
   }
 
   const fields: { key: string; label: string; ph: string }[] = [
-    { key: "admin_phone", label: "WhatsApp del administrador (con prefijo, sin +)", ph: "34612345678" },
-    { key: "address", label: "Dirección de la barbería", ph: "Av. Humboldt 1231, Edificio Humboldt" },
-    { key: "hero_title", label: "Titular portada", ph: "El club donde el estilo es tradición" },
-    { key: "hero_subtitle", label: "Subtítulo portada", ph: "Cortes clásicos…" },
+    { key: "admin_phone", label: "WhatsApp del administrador (Bolivia: 591 + 8 dígitos, sin +)", ph: "59170012345" },
+    { key: "phone_display", label: "Teléfono visible en la web", ph: "+591 7001 2345" },
+    { key: "email", label: "Correo de contacto", ph: "hola@navajasclub.bo" },
+    { key: "address", label: "Dirección física", ph: "Av. Humboldt 1231, Edificio Humboldt (Cochabamba, Bolivia)" },
+    { key: "maps_url", label: "Enlace de Google Maps", ph: "https://maps.app.goo.gl/…" },
+    { key: "instagram_url", label: "Enlace de Instagram", ph: "https://www.instagram.com/navajas_club25/" },
+    { key: "instagram_handle", label: "Usuario de Instagram visible", ph: "@navajas_club25" },
   ];
 
   return (
     <div className="max-w-2xl">
-      <h2 className="font-display text-2xl">Ajustes generales</h2>
-      <p className="text-sm text-white/50 mb-4">WhatsApp de avisos, dirección y textos de portada.</p>
+      <h2 className="font-display text-2xl">Contacto y canales</h2>
+      <p className="text-sm text-white/50 mb-4">WhatsApp de avisos, dirección, Maps e Instagram visibles en la web.</p>
       {loading && <p className="text-white/40 text-sm">Cargando…</p>}
       <div className="vintage-card rounded-2xl p-5 sm:p-6 space-y-4">
         {fields.map((f) => (
@@ -1023,12 +1314,12 @@ function SettingsTab() {
       </div>
 
       <div className="vintage-card rounded-2xl p-5 sm:p-6 mt-5">
-        <h3 className="font-semibold text-red-200">Zona de pruebas</h3>
+        <h3 className="font-semibold text-red-200">Zona de mantenimiento</h3>
         <p className="text-xs text-white/45 mt-1 mb-3">
-          Restaura servicios, horarios, galería, reservas y miembros de ejemplo.
+          Restaura el catálogo, horarios, galería y textos base. Borra todas las reservas y miembros.
         </p>
         <button onClick={reseed} className="btn-ghost px-5 py-2.5 text-sm text-red-200">
-          Restaurar datos de prueba
+          Restaurar configuración base
         </button>
       </div>
 
@@ -1037,7 +1328,8 @@ function SettingsTab() {
         <p><span className="font-mono text-[#E3C77F]">POST /api/bookings</span> — crear reserva (valida horario y huecos)</p>
         <p><span className="font-mono text-[#E3C77F]">PATCH /api/bookings</span> — completar/cancelar (+1 sello auto)</p>
         <p><span className="font-mono text-[#E3C77F]">POST /api/whatsapp</span> — webhook WhatsApp (conectar Twilio/Meta Cloud)</p>
-        <p><span className="font-mono text-[#E3C77F]">POST /api/members/request-code</span> + <span className="font-mono text-[#E3C77F]">/verify</span> — OTP fidelización</p>
+        <p><span className="font-mono text-[#E3C77F]">POST /api/whatsapp-otp</span> + <span className="font-mono text-[#E3C77F]">/api/members/verify</span> — OTP fidelización</p>
+        <p><span className="font-mono text-[#E3C77F]">/api/members/cut-requests</span> — registro y aprobación de cortes 8+1</p>
       </div>
     </div>
   );

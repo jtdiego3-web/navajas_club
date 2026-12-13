@@ -18,12 +18,13 @@ import Header from "../Header";
 import Footer from "../Footer";
 import SectionHeading from "../SectionHeading";
 import ServiceIcon from "../ServiceIcon";
+import InstagramIcon from "../InstagramIcon";
 import BookingWizard from "../booking/BookingWizard";
 import { useSiteData } from "@/hooks/useSiteData";
-import { SHOP, WEEKDAY_NAMES, formatDateES, formatPrice, todayISO, weekdayOfISO } from "@/lib/constants";
+import { WEEKDAY_NAMES, formatDateES, formatPrice, todayISO, weekdayOfISO } from "@/lib/constants";
 
 export default function HomeClient() {
-  const { services, hero, gallery, hours, closedDates, adminPhone, loaded, refresh } = useSiteData();
+  const { services, hero, gallery, hours, closedDates, adminPhone, settings, loaded, refresh } = useSiteData();
   const [lightbox, setLightbox] = useState<number | null>(null);
 
   const todayWd = weekdayOfISO(todayISO());
@@ -31,6 +32,10 @@ export default function HomeClient() {
   const isClosedToday =
     !todayHours?.isOpen || closedDates.some((c) => c.date === todayISO());
   const openDays = hours.filter((h) => h.isOpen);
+  const marqueeItems = settings.marquee
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   return (
     <div className="min-h-screen bg-[#1A1A1A] texture-leather">
@@ -73,15 +78,14 @@ export default function HomeClient() {
             </div>
 
             <p className="mt-5 text-[0.72rem] tracking-[0.4em] uppercase text-[#D4A94E] font-medium">
-              Barbería · Av. Humboldt
+              {settings.hero_kicker}
             </p>
             <h1 className="font-display text-[2.6rem] leading-[1.02] sm:text-6xl lg:text-7xl mt-2 text-[#F5F2EB] drop-shadow-2xl">
-              El club donde el
-              <span className="block italic text-[#E3C77F]">estilo es tradición</span>
+              {settings.hero_title_a}
+              <span className="block italic text-[#E3C77F]">{settings.hero_title_b}</span>
             </h1>
             <p className="mt-5 text-[#F5F2EB]/75 text-base sm:text-lg max-w-xl leading-relaxed">
-              Cortes de precisión, degradados quirúrgicos y arreglo de barba con toalla
-              caliente. Reserva en 30 segundos y acumula sellos 8+1.
+              {settings.hero_subtitle}
             </p>
 
             <div className="mt-7 flex flex-col sm:flex-row gap-3">
@@ -118,12 +122,12 @@ export default function HomeClient() {
           <div className="h-1 texture-stripes" />
           <div className="bg-black/60 backdrop-blur border-t border-[#D4A94E]/20 overflow-hidden">
             <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-6 text-[0.78rem] tracking-[0.2em] uppercase text-[#E3C77F]/80 whitespace-nowrap overflow-x-auto scrollbar-thin">
-              <span>Corte de cabello</span><span className="text-white/20">✦</span>
-              <span>Degradado</span><span className="text-white/20">✦</span>
-              <span>Combo corte + barba</span><span className="text-white/20">✦</span>
-              <span>Barba</span><span className="text-white/20">✦</span>
-              <span>Toalla caliente</span><span className="text-white/20">✦</span>
-              <span>Club 8+1</span>
+              {marqueeItems.map((item, i) => (
+                <span key={i} className="flex items-center gap-6">
+                  <span>{item}</span>
+                  {i < marqueeItems.length - 1 && <span className="text-white/20">✦</span>}
+                </span>
+              ))}
             </div>
           </div>
         </div>
@@ -133,8 +137,8 @@ export default function HomeClient() {
       <section id="servicios" className="scroll-mt-24 max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
         <SectionHeading
           kicker="Carta de servicios"
-          title="Servicios y Precios"
-          sub="Precios claros, sin sorpresas. Todo servicio incluye diagnóstico de estilo, acabado y styling final."
+          title={settings.services_title}
+          sub={settings.services_sub}
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((s) => (
@@ -179,10 +183,16 @@ export default function HomeClient() {
           </span>
           <div className="flex-1">
             <h3 className="font-display text-xl sm:text-2xl text-[#F5F2EB]">
-              Club 8+1: cada 8 cortes, el siguiente es <span className="text-[#E3C77F] italic">gratis</span>
+              {settings.club_banner_title.split(/(gratis)/i).map((part, i) =>
+                part.toLowerCase() === "gratis" ? (
+                  <span key={i} className="text-[#E3C77F] italic">{part}</span>
+                ) : (
+                  <span key={i}>{part}</span>
+                )
+              )}
             </h3>
             <p className="text-sm text-[#F5F2EB]/60 mt-1">
-              Sin tarjetas que perder. Tu número de WhatsApp es tu tarjeta de sellos.
+              {settings.club_banner_sub}
             </p>
           </div>
           <Link href="/miembros" className="btn-gold px-6 py-3 text-sm text-center shrink-0">
@@ -196,8 +206,8 @@ export default function HomeClient() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <SectionHeading
             kicker="El club en imágenes"
-            title="Galería"
-            sub="Nuestros cortes, la estética de nuestro espacio y la atención personalizada del club."
+            title={settings.gallery_title}
+            sub={settings.gallery_sub}
           />
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {gallery.map((g, i) => (
@@ -231,14 +241,15 @@ export default function HomeClient() {
       <section id="reservar" className="scroll-mt-24 max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
         <SectionHeading
           kicker="Reserva online"
-          title="Pide tu cita en 3 pasos"
-          sub="Elige servicio, fecha y hora. Recibirás el .ics para tu calendario y confirmación por WhatsApp."
+          title={settings.booking_title}
+          sub={settings.booking_sub}
         />
         <BookingWizard
           services={services}
           hours={hours}
           closedDates={closedDates}
           adminPhone={adminPhone}
+          shopAddress={settings.address}
           onBooked={refresh}
         />
       </section>
@@ -248,8 +259,8 @@ export default function HomeClient() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <SectionHeading
             kicker="Visítanos"
-            title="Horarios y Ubicación"
-            sub="Horario actualizado en tiempo real desde la gestión de la barbería."
+            title={settings.location_title}
+            sub={settings.location_sub}
           />
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Horarios */}
@@ -303,11 +314,11 @@ export default function HomeClient() {
                 <h3 className="font-display text-xl flex items-center gap-2">
                   <MapPin size={20} className="text-[#D4A94E]" /> Encuéntranos
                 </h3>
-                <p className="mt-3 text-[#F5F2EB]/80">{SHOP.address}</p>
-                <p className="text-sm text-[#F5F2EB]/50 mt-1">Edificio Humboldt · Fácil acceso y estacionamiento cercano</p>
+                <p className="mt-3 text-[#F5F2EB]/80">{settings.address}</p>
+                <p className="text-sm text-[#F5F2EB]/50 mt-1">{settings.location_note}</p>
                 <div className="mt-5 grid sm:grid-cols-2 gap-2.5">
                   <a
-                    href={SHOP.mapsUrl}
+                    href={settings.maps_url}
                     target="_blank"
                     rel="noreferrer"
                     className="btn-gold px-4 py-3 text-sm text-center"
@@ -318,14 +329,22 @@ export default function HomeClient() {
                     href={`tel:${adminPhone}`}
                     className="btn-ghost px-4 py-3 text-sm text-center inline-flex items-center justify-center gap-2"
                   >
-                    <Phone size={15} className="text-[#D4A94E]" /> {SHOP.phoneDisplay}
+                    <Phone size={15} className="text-[#D4A94E]" /> {settings.phone_display}
+                  </a>
+                  <a
+                    href={settings.instagram_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-ghost px-4 py-3 text-sm text-center inline-flex items-center justify-center gap-2 sm:col-span-2"
+                  >
+                    <InstagramIcon size={16} className="text-[#D4A94E]" /> {settings.instagram_handle}
                   </a>
                 </div>
                 {/* Mapa embebido */}
                 <div className="mt-5 rounded-2xl overflow-hidden border border-white/10 h-[220px] relative bg-[#0e0e0e]">
                   <iframe
                     title="Mapa Navaja's Club"
-                    src="https://www.google.com/maps?q=Av.+Humboldt+1231,+Edificio+Humboldt&output=embed"
+                    src={`https://www.google.com/maps?q=${encodeURIComponent(settings.address)}&output=embed`}
                     className="w-full h-full grayscale-[35%] contrast-[1.05]"
                     loading="lazy"
                   />
@@ -336,7 +355,15 @@ export default function HomeClient() {
         </div>
       </section>
 
-      <Footer />
+      <Footer
+        address={settings.address}
+        mapsUrl={settings.maps_url}
+        instagramUrl={settings.instagram_url}
+        instagramHandle={settings.instagram_handle}
+        phoneDisplay={settings.phone_display}
+        email={settings.email}
+        about={settings.footer_about}
+      />
 
       {/* Lightbox */}
       {lightbox !== null && gallery[lightbox] && (

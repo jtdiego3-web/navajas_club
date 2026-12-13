@@ -21,16 +21,18 @@ export function googleCalendarUrl(opts: {
   time: string;
   durationMin?: number;
   clientName?: string;
+  location?: string;
 }): string {
   const { serviceName, date, time, durationMin = 30, clientName = "" } = opts;
+  const location = opts.location || SHOP.address;
   const start = toGoogleDate(date, time);
   const end = toGoogleDate(date, addMinutes(time, durationMin));
   const title = encodeURIComponent(`Cita Navaja's Club — ${serviceName}`);
   const details = encodeURIComponent(
-    `Reserva de ${clientName || "cliente"} en Navaja's Club.\nServicio: ${serviceName}\nFecha: ${date} ${time}\nDirección: ${SHOP.address}`
+    `Reserva de ${clientName || "cliente"} en Navaja's Club.\nServicio: ${serviceName}\nFecha: ${date} ${time}\nDirección: ${location}`
   );
-  const location = encodeURIComponent(SHOP.address);
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&details=${details}&location=${location}`;
+  const loc = encodeURIComponent(location);
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&details=${details}&location=${loc}`;
 }
 
 export function icsContent(opts: {
@@ -39,13 +41,15 @@ export function icsContent(opts: {
   time: string;
   durationMin?: number;
   clientName?: string;
+  location?: string;
 }): string {
   const { serviceName, date, time, durationMin = 30, clientName = "" } = opts;
+  const location = opts.location || SHOP.address;
   const start = toGoogleDate(date, time);
   const end = toGoogleDate(date, addMinutes(time, durationMin));
   const uid = `navajas-${date.replaceAll("-", "")}-${time.replace(":", "")}-${Math.floor(
     Math.random() * 100000
-  )}@navajasclub.es`;
+  )}@navajasclub.bo`;
   const stamp = new Date()
     .toISOString()
     .replace(/[-:]/g, "")
@@ -53,7 +57,7 @@ export function icsContent(opts: {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//NavajasClub//ES",
+    "PRODID:-//NavajasClub//BO",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
@@ -63,7 +67,7 @@ export function icsContent(opts: {
     `DTEND:${end}`,
     `SUMMARY:Cita Navaja's Club — ${serviceName}`,
     `DESCRIPTION:Reserva de ${clientName} en Navaja's Club. Servicio: ${serviceName}. Fecha: ${date} ${time}.`,
-    `LOCATION:${SHOP.address}`,
+    `LOCATION:${location}`,
     "STATUS:CONFIRMED",
     "BEGIN:VALARM",
     "TRIGGER:-PT2H",
@@ -82,6 +86,7 @@ export function downloadICS(opts: {
   time: string;
   durationMin?: number;
   clientName?: string;
+  location?: string;
 }) {
   const content = icsContent(opts);
   const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });

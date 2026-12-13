@@ -4,29 +4,36 @@ import {
   bookings,
   businessHours,
   closedDates,
+  cutRequests,
+  memberOtps,
   members,
   services,
   siteImages,
   visits,
   shopSettings,
 } from "@/db/schema";
-import { DEFAULT_GALLERY, DEFAULT_HERO, DEFAULT_HOURS, DEFAULT_SERVICES } from "@/lib/constants";
+import {
+  DEFAULT_GALLERY,
+  DEFAULT_HERO,
+  DEFAULT_HOURS,
+  DEFAULT_SERVICES,
+  DEFAULT_SETTINGS,
+} from "@/lib/constants";
 
-function isoPlus(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
-
+/**
+ * Restaura la configuración base de la barbería:
+ * catálogo de servicios (Bs), portada, galería, horarios y ajustes.
+ * NO crea reservas, miembros ni visitas: el sistema inicia limpio
+ * y solo trabaja con datos reales.
+ */
 export async function GET() {
   return POST();
 }
 
 export async function POST() {
   try {
-    // Limpiar e insertar semilla si está vacío (idempotente simple: borra todo)
+    await db.delete(cutRequests);
+    await db.delete(memberOtps);
     await db.delete(visits);
     await db.delete(bookings);
     await db.delete(members);
@@ -68,103 +75,12 @@ export async function POST() {
       await db.insert(businessHours).values(h);
     }
 
-    const festivo = isoPlus(14);
-    await db.insert(closedDates).values({ date: festivo, reason: "Festivo local" });
-
-    // Miembro de prueba con 5 sellos
-    const [member] = await db
-      .insert(members)
-      .values({
-        phone: "600123456",
-        name: "Carlos Ejemplo",
-        stamps: 5,
-        totalCuts: 5,
-        freeCutAvailable: false,
-        freeCutRedeemed: 0,
-      })
-      .returning();
-
-    // Historial de 5 visitas
-    const pastServices = ["Corte de Cabello", "Degradado / Fade", "Corte de Cabello", "Combo Corte + Barba", "Arreglo de Barba"];
-    for (let i = 0; i < 5; i++) {
-      await db.insert(visits).values({
-        memberId: member.id,
-        memberPhone: "600123456",
-        date: isoPlus(-(5 - i) * 12),
-        time: "12:00",
-        serviceName: pastServices[i],
-        status: "completed",
-      });
+    const entries = Object.entries(DEFAULT_SETTINGS) as [string, string][];
+    for (const [key, value] of entries) {
+      await db.insert(shopSettings).values({ key, value: String(value ?? "") });
     }
 
-    // Segundo miembro casi completo (7 sellos) para probar el corte gratis
-    const [member2] = await db
-      .insert(members)
-      .values({
-        phone: "612345678",
-        name: "Javier Ruiz",
-        stamps: 7,
-        totalCuts: 7,
-        freeCutAvailable: false,
-        freeCutRedeemed: 0,
-      })
-      .returning();
-    for (let i = 0; i < 7; i++) {
-      await db.insert(visits).values({
-        memberId: member2.id,
-        memberPhone: "612345678",
-        date: isoPlus(-(7 - i) * 9),
-        time: "11:00",
-        serviceName: "Degradado / Fade",
-        status: "completed",
-      });
-    }
-
-    // Reservas de ejemplo
-    await db.insert(bookings).values([
-      {
-        serviceId: 2,
-        serviceName: "Degradado / Fade",
-        price: "20",
-        date: isoPlus(1),
-        time: "11:00",
-        clientName: "Javier Ruiz",
-        clientPhone: "612345678",
-        status: "pending",
-        notes: "",
-      },
-      {
-        serviceId: 3,
-        serviceName: "Combo Corte + Barba",
-        price: "30",
-        date: isoPlus(1),
-        time: "12:30",
-        clientName: "Marco Polo",
-        clientPhone: "655987321",
-        status: "pending",
-        notes: "",
-      },
-      {
-        serviceId: 1,
-        serviceName: "Corte de Cabello",
-        price: "18",
-        date: isoPlus(0),
-        time: "18:00",
-        clientName: "Carlos Ejemplo",
-        clientPhone: "600123456",
-        status: "pending",
-        notes: "Cliente miembro (prueba 1234)",
-      },
-    ]);
-
-    await db.insert(shopSettings).values([
-      { key: "admin_phone", value: "34612345678" },
-      { key: "address", value: "Av. Humboldt 1231, Edificio Humboldt" },
-      { key: "hero_title", value: "El club donde el estilo es tradición" },
-      { key: "hero_subtitle", value: "Cortes de precisión, arreglo de barba y trato de club privado en Av. Humboldt 1231." },
-    ]);
-
-    return NextResponse.json({ ok: true, message: "Seed completado" });
+    return NextResponse.json({ ok: true, message: "Configuración base restaurada (sin datos ficticios)" });
   } catch (e: unknown) {
     console.error("seed error", e);
     const msg = e instanceof Error ? e.message : "Error seed";

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { members, visits } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { isValidBOPhone, nationalBO } from "@/lib/phone";
 
 function todayISO(): string {
   const d = new Date();
@@ -12,8 +13,10 @@ function todayISO(): string {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    let phone = String(body.phone ?? "").replace(/[^\d]/g, "");
-    if (phone.startsWith("34") && phone.length > 9) phone = phone.slice(-9);
+    const phone = nationalBO(body.phone ?? "");
+    if (!isValidBOPhone(phone)) {
+      return NextResponse.json({ ok: false, error: "Celular no válido" }, { status: 400 });
+    }
 
     const [member] = await db.select().from(members).where(eq(members.phone, phone));
     if (!member) return NextResponse.json({ ok: false, error: "Miembro no encontrado" }, { status: 404 });

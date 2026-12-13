@@ -1,36 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { memberOtps, members, visits } from "@/db/schema";
+import { cutRequests, memberOtps, members, visits } from "@/db/schema";
 import { and, desc, eq } from "drizzle-orm";
-import { TEST_MEMBER } from "@/lib/constants";
+import { isValidBOPhone, nationalBO } from "@/lib/phone";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    let phone = String(body.phone ?? "").replace(/[^\d]/g, "");
-    if (phone.startsWith("34") && phone.length > 9) phone = phone.slice(-9);
+    const phone = nationalBO(body.phone ?? "");
     const code = String(body.code ?? "").trim();
 
-    if (!phone || !code) {
-      return NextResponse.json({ ok: false, error: "Faltan teléfono o código" }, { status: 400 });
+    if (!isValidBOPhone(phone) || code.length !== 4) {
+      return NextResponse.json({ ok: false, error: "Teléfono o código no válido" }, { status: 400 });
     }
 
-    // Bypass de prueba
-    const isTestBypass = phone === TEST_MEMBER.phone && code === TEST_MEMBER.code;
-
-    if (!isTestBypass) {
-      const rows = await db
-        .select()
-        .from(memberOtps)
-        .where(and(eq(memberOtps.phone, phone), eq(memberOtps.code, code)))
-        .orderBy(desc(memberOtps.createdAt))
-        .limit(1);
-      if (rows.length === 0) {
-        return NextResponse.json({ ok: false, error: "Código incorrecto" }, { status: 401 });
-      }
-      if (new Date(rows[0].expiresAt).getTime() < Date.now()) {
-        return NextResponse.json({ ok: false, error: "Código caducado. Solicita uno nuevo." }, { status: 401 });
-      }
+    const rows = await db
+      .select()
+      .from(memberOtps)
+      .where(and(eq(memberOtps.phone, phone), eq(memberOtps.code, code)))
+      .orderBy(desc(memberOtps.createdAt))
+      .limit(1);
+    if (rows.length === 0) {
+      return NextResponse.json({ ok: false, error: "Código incorrecto" }, { status: 401 });
+    }
+    if (new Date(rows[0].expiresAt).getTime() < Date.now()) {
+      return NextResponse.json({ ok: false, error: "Código caducado. Solicita uno nuevo." }, { status: 401 });
     }
 
     let [member] = await db.select().from(members).where(eq(members.phone, phone));
@@ -45,6 +39,13 @@ export async function POST(req: NextRequest) {
       .orderBy(desc(visits.date), desc(visits.id))
       .limit(50);
 
+    const pending = await db
+      .select()
+      .from(cutRequests)
+      .where(and(eq(cutRequests.memberPhone, phone), eq(cutRequests.status, "pending")))
+      .orderBy(desc(cutRequests.createdAt))
+      .limit(1);
+
     return NextResponse.json({
       ok: true,
       data: {
@@ -56,6 +57,9 @@ export async function POST(req: NextRequest) {
           remaining: Math.max(0, 8 - (member.stamps ?? 0)),
           freeCut: member.freeCutAvailable,
         },
+        pendingRequest: pending[0]
+          ? { ...pending[0], createdAt: pending[0].createdAt?.toISOString() }
+          : null,
       },
     });
   } catch (e) {

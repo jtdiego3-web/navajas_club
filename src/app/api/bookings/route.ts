@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { bookings, businessHours, closedDates, members, visits } from "@/db/schema";
 import { and, asc, desc, eq } from "drizzle-orm";
+import { isValidBOPhone, nationalBO } from "@/lib/phone";
 
 /**
  * GET /api/bookings?date=YYYY-MM-DD  -> lista (orden fecha/hora)
@@ -44,6 +45,12 @@ export async function POST(req: NextRequest) {
     if (!serviceName || !date || !time || !clientName || !clientPhone) {
       return NextResponse.json({ ok: false, error: "Faltan campos obligatorios" }, { status: 400 });
     }
+    if (!isValidBOPhone(String(clientPhone))) {
+      return NextResponse.json(
+        { ok: false, error: "Ingresa un celular válido de Bolivia (8 dígitos)." },
+        { status: 400 }
+      );
+    }
 
     // Validar día abierto
     const [y, m, d] = String(date).split("-").map(Number);
@@ -74,7 +81,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Esa hora ya está ocupada" }, { status: 409 });
     }
 
-    const phone = String(clientPhone).replace(/[^\d]/g, "");
+    const phone = nationalBO(String(clientPhone));
     const [row] = await db
       .insert(bookings)
       .values({

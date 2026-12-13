@@ -95,47 +95,8 @@ function isoPlus(days: number): string {
 }
 
 function defaultBookings(): BookingDTO[] {
-  return [
-    {
-      id: 1,
-      serviceId: 2,
-      serviceName: "Degradado / Fade",
-      price: 20,
-      date: isoPlus(1),
-      time: "11:00",
-      clientName: "Javier Ruiz",
-      clientPhone: "612345678",
-      status: "pending",
-      notes: "",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 2,
-      serviceId: 3,
-      serviceName: "Combo Corte + Barba",
-      price: 30,
-      date: isoPlus(1),
-      time: "12:30",
-      clientName: "Marco Polo",
-      clientPhone: "655987321",
-      status: "pending",
-      notes: "",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 3,
-      serviceId: 1,
-      serviceName: "Corte de Cabello",
-      price: 18,
-      date: isoPlus(0),
-      time: "18:00",
-      clientName: "Carlos Ejemplo",
-      clientPhone: "600123456",
-      status: "pending",
-      notes: "Cliente miembro (prueba 1234)",
-      createdAt: new Date().toISOString(),
-    },
-  ];
+  // Sin reservas ficticias: el sistema inicia limpio y solo guarda citas reales.
+  return [];
 }
 
 export const LS_KEYS = K;

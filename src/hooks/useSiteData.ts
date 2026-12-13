@@ -4,8 +4,11 @@ import {
   BookingDTO,
   BusinessHourDTO,
   DEFAULT_HOURS,
+  DEFAULT_SETTINGS,
+  PublicSettings,
   ServiceDTO,
   SiteImageDTO,
+  mergeSettings,
 } from "@/lib/constants";
 import { LS_KEYS, readJSON, seedLocalIfEmpty, writeJSON } from "@/lib/store";
 
@@ -27,7 +30,8 @@ export function useSiteData() {
   const [hours, setHours] = useState<BusinessHourDTO[]>([]);
   const [closedDates, setClosedDates] = useState<{ id: number; date: string; reason: string }[]>([]);
   const [bookings, setBookings] = useState<BookingDTO[]>([]);
-  const [adminPhone, setAdminPhone] = useState("34612345678");
+  const [adminPhone, setAdminPhone] = useState(DEFAULT_SETTINGS.admin_phone);
+  const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -63,7 +67,7 @@ export function useSiteData() {
           getJSON<Record<string, string>>("/api/settings"),
         ]);
 
-      // Auto-seed: si la DB está vacía (primer arranque), poblar datos de prueba
+      // Auto-seed: si la DB está vacía (primer arranque), restaurar la configuración base
       if (apiServices && apiServices.length === 0 && (!apiHours || apiHours.length === 0)) {
         try {
           await fetch("/api/seed", { method: "POST" });
@@ -107,7 +111,11 @@ export function useSiteData() {
         setBookings(apiBookings);
         writeJSON(LS_KEYS.bookings, apiBookings);
       }
-      if (apiSettings?.admin_phone) setAdminPhone(apiSettings.admin_phone);
+      if (apiSettings) {
+        const merged = mergeSettings(apiSettings);
+        setSettings(merged);
+        if (merged.admin_phone) setAdminPhone(merged.admin_phone);
+      }
     } catch {
       // sin red/DB -> seguimos con localStorage
     } finally {
@@ -143,6 +151,7 @@ export function useSiteData() {
     closedDates,
     bookings,
     adminPhone,
+    settings,
     loaded,
     refresh,
   };

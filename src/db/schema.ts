@@ -93,7 +93,19 @@ export const shopSettings = pgTable("shop_settings", {
   value: text("value").notNull().default(""),
 });
 
-// OTPs de miembros (simulador)
+// Solicitudes de corte de miembros (pendientes de aprobación 8+1)
+export const cutRequests = pgTable("cut_requests", {
+  id: serial("id").primaryKey(),
+  memberId: integer("member_id").notNull(),
+  memberPhone: varchar("member_phone", { length: 20 }).notNull(),
+  memberName: text("member_name").notNull().default(""),
+  serviceName: text("service_name").notNull().default(""),
+  date: varchar("date", { length: 10 }).notNull(), // día de la solicitud YYYY-MM-DD
+  status: varchar("status", { length: 20 }).notNull().default("pending"), // pending | approved | rejected
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// OTPs de miembros (códigos de acceso por WhatsApp)
 export const memberOtps = pgTable("member_otps", {
   id: serial("id").primaryKey(),
   phone: varchar("phone", { length: 20 }).notNull(),

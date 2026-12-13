@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Crown,
   Phone,
@@ -10,11 +10,14 @@ import {
   History,
   LogOut,
   BadgeCheck,
-  Sparkles,
+  MessageCircle,
+  Clock3,
+  User,
 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { TEST_MEMBER, formatDateES } from "@/lib/constants";
+import { formatDateES } from "@/lib/constants";
+import { isValidBOPhone, nationalBO } from "@/lib/phone";
 
 interface MemberData {
   member: {
@@ -34,6 +37,12 @@ interface MemberData {
     status: string;
   }[];
   progress: { stamps: number; needed: number; remaining: number; freeCut: boolean };
+  pendingRequest: {
+    id: number;
+    serviceName: string;
+    date: string;
+    status: string;
+  } | null;
 }
 
 export default function MiembrosPage() {
@@ -41,31 +50,59 @@ export default function MiembrosPage() {
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [simCode, setSimCode] = useState<string | null>(null);
+  const [otpLink, setOtpLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [data, setData] = useState<MemberData | null>(null);
   const [redeeming, setRedeeming] = useState(false);
+  const [services, setServices] = useState<{ id: number; name: string }[]>([]);
+  const [cutService, setCutService] = useState("");
+  const [requestingCut, setRequestingCut] = useState(false);
+  const [cutMsg, setCutMsg] = useState("");
 
-  async function requestCode(prefill?: string) {
-    const p = (prefill ?? phone).replace(/\D/g, "");
-    if (p.length < 9) {
-      setError("Introduce un número de WhatsApp válido (9 dígitos).");
+  useEffect(() => {
+    const saved = localStorage.getItem("navajas_member_phone");
+    if (saved) setPhone(saved);
+  }, []);
+
+  useEffect(() => {
+    if (stage === "card") {
+      fetch("/api/services", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j) => {
+          const list = (j.data ?? []).filter((s: { active: boolean }) => s.active);
+          setServices(list);
+          if (list.length > 0) setCutService(list[0].name);
+        })
+        .catch(() => {});
+    }
+  }, [stage]);
+
+  async function requestCode() {
+    const p = nationalBO(phone);
+    if (!isValidBOPhone(p)) {
+      setError("Ingresa un celular válido de Bolivia (8 dígitos).");
+      return;
+    }
+    if (name.trim().length < 2) {
+      setError("Ingresa tu nombre completo para registrarte.");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/members/request-code", {
+      const res = await fetch("/api/whatsapp-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: p, name }),
+        body: JSON.stringify({ phone: p, name: name.trim() }),
       });
       const j = await res.json();
       if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo enviar el código");
       setPhone(j.data.phone);
-      setSimCode(j.data.code);
+      setOtpLink(j.data.waLink);
       setStage("code");
+      // Disparo directo: abrir WhatsApp con el mensaje del código
+      window.open(j.data.waLink, "_blank");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error al solicitar código");
     } finally {
@@ -103,6 +140,7 @@ export default function MiembrosPage() {
     if (!data) return;
     if (!confirm("¿Canjear tu corte GRATIS ahora? El contador volverá a 0.")) return;
     setRedeeming(true);
+    setError("");
     try {
       const res = await fetch("/api/members/redeem", {
         method: "POST",
@@ -111,23 +149,18 @@ export default function MiembrosPage() {
       });
       const j = await res.json();
       if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo canjear");
-      // refrescar
-      const v = await fetch("/api/members/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, code: code || TEST_MEMBER.code }),
-      });
-      // Si el código ya no es el de prueba, re-solicitar verificación silenciosa:
-      if (v.ok) {
+      // Refrescar datos con el mismo código (vigente 10 min)
+      try {
+        const v = await fetch("/api/members/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, code }),
+        });
         const jj = await v.json();
-        if (jj.ok) setData(jj.data);
-        else {
-          setData({
-            ...data,
-            member: j.data,
-            progress: { stamps: 0, needed: 8, remaining: 8, freeCut: false },
-          });
-        }
+        if (v.ok && jj.ok) setData(jj.data);
+        else setData({ ...data, member: j.data });
+      } catch {
+        setData({ ...data, member: j.data });
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error al canjear");
@@ -136,19 +169,35 @@ export default function MiembrosPage() {
     }
   }
 
-  function logout() {
-    setStage("phone");
-    setPhone("");
-    setCode("");
-    setSimCode(null);
-    setData(null);
-    localStorage.removeItem("navajas_member_phone");
+  async function registerCut() {
+    if (!data) return;
+    setRequestingCut(true);
+    setCutMsg("");
+    setError("");
+    try {
+      const res = await fetch("/api/members/cut-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, serviceName: cutService || "Corte" }),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo registrar");
+      setData({ ...data, pendingRequest: j.data });
+      setCutMsg("✓ Corte registrado. Quedó pendiente de aprobación del administrador.");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "No se pudo registrar el corte");
+    } finally {
+      setRequestingCut(false);
+    }
   }
 
-  function testLogin() {
-    setPhone(TEST_MEMBER.phone);
-    setName(TEST_MEMBER.name);
-    requestCode(TEST_MEMBER.phone);
+  function logout() {
+    setStage("phone");
+    setCode("");
+    setOtpLink(null);
+    setData(null);
+    setCutMsg("");
+    localStorage.removeItem("navajas_member_phone");
   }
 
   const stamps = data?.member.stamps ?? 0;
@@ -177,81 +226,79 @@ export default function MiembrosPage() {
             </div>
           )}
 
-          {/* ETAPA 1: teléfono */}
+          {/* ETAPA 1: registro / ingreso */}
           {stage === "phone" && (
             <div className="vintage-card rounded-3xl p-6 sm:p-8 animate-fade-up">
-              <h2 className="font-display text-xl">Accede con tu WhatsApp</h2>
+              <h2 className="font-display text-xl">Regístrate o ingresa con tu WhatsApp</h2>
               <p className="text-sm text-white/50 mt-1 mb-5">
-                Te enviaremos un código de 4 dígitos para verificarte.
+                Te enviaremos un código de 4 dígitos a tu WhatsApp para verificarte.
               </p>
               <label className="block text-sm mb-1.5 text-white/75">
-                <Phone size={14} className="inline mr-1.5 -mt-0.5 text-[#D4A94E]" />
-                Número de WhatsApp
+                <User size={14} className="inline mr-1.5 -mt-0.5 text-[#D4A94E]" />
+                Nombre completo
               </label>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Ej. 600123456"
-                inputMode="tel"
-                className="input-dark mb-3"
-              />
-              <label className="block text-sm mb-1.5 text-white/75">Nombre (solo primera vez)</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Tu nombre"
-                className="input-dark mb-5"
+                placeholder="Ej. Juan Pérez"
+                className="input-dark mb-3"
+                autoComplete="name"
               />
+              <label className="block text-sm mb-1.5 text-white/75">
+                <Phone size={14} className="inline mr-1.5 -mt-0.5 text-[#D4A94E]" />
+                Celular / WhatsApp (Bolivia)
+              </label>
+              <div className="flex items-stretch gap-2 mb-5">
+                <span className="shrink-0 inline-flex items-center px-3.5 rounded-xl bg-[#D4A94E]/10 border border-[#D4A94E]/30 text-[#E3C77F] text-sm font-semibold">
+                  +591
+                </span>
+                <input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 8))}
+                  placeholder="70012345"
+                  inputMode="numeric"
+                  maxLength={8}
+                  className="input-dark"
+                  autoComplete="tel"
+                />
+              </div>
               <button
-                onClick={() => requestCode()}
+                onClick={requestCode}
                 disabled={busy}
                 className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2"
               >
                 {busy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
-                {busy ? "Enviando…" : "Solicitar código"}
+                {busy ? "Enviando…" : "Enviar código por WhatsApp"}
               </button>
-
-              {/* Acceso demo */}
-              <div className="mt-5 rounded-2xl border border-dashed border-[#D4A94E]/40 bg-[#D4A94E]/5 p-4 text-sm">
-                <p className="text-[#E3C77F] font-semibold text-[0.85rem]">🧪 Acceso de prueba</p>
-                <p className="text-white/55 text-[0.82rem] mt-1">
-                  Cliente ejemplo: <span className="font-mono text-white/80">{TEST_MEMBER.phone}</span> · código{" "}
-                  <span className="font-mono text-white/80">{TEST_MEMBER.code}</span> · Otro miembro casi completo:{" "}
-                  <span className="font-mono text-white/80">612345678</span> (solicita código y mira el simulador)
-                </p>
-                <button
-                  onClick={testLogin}
-                  disabled={busy}
-                  className="mt-3 w-full btn-ghost py-2.5 text-[0.85rem] text-[#E3C77F]"
-                >
-                  Entrar como cliente de ejemplo
-                </button>
-              </div>
+              <p className="text-xs text-white/35 mt-3 text-center">
+                Al continuar aceptas ser miembro del club 8+1 de Navaja&rsquo;s Club.
+              </p>
             </div>
           )}
 
           {/* ETAPA 2: código */}
           {stage === "code" && (
             <div className="vintage-card rounded-3xl p-6 sm:p-8 animate-fade-up text-center">
-              <h2 className="font-display text-xl">Introduce el código</h2>
+              <h2 className="font-display text-xl">Revisa tu WhatsApp</h2>
               <p className="text-sm text-white/50 mt-1">
-                Enviado al <span className="font-mono text-white/80">{phone}</span>
+                Enviamos un código de 4 dígitos al <span className="font-mono text-white/80">+591 {phone}</span>
               </p>
 
-              {/* SIMULADOR OTP */}
-              {simCode && (
-                <div className="mt-4 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4">
-                  <p className="text-[0.7rem] tracking-[0.25em] uppercase text-emerald-300/80">
-                    📲 Simulador WhatsApp (demo)
-                  </p>
-                  <p className="font-mono text-3xl tracking-[0.4em] text-emerald-200 mt-1 font-bold">
-                    {simCode}
-                  </p>
-                  <p className="text-xs text-emerald-200/60 mt-1">
-                    En producción este código llegaría por WhatsApp vía /api/whatsapp
-                  </p>
-                </div>
-              )}
+              <div className="mt-4 rounded-2xl border border-[#25D366]/30 bg-[#25D366]/10 p-4">
+                <p className="text-sm text-emerald-100/90">
+                  Abrimos WhatsApp con tu mensaje de acceso. Léelo e ingrésalo aquí abajo.
+                </p>
+                {otpLink && (
+                  <a
+                    href={otpLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#25D366] text-[#0b3d1f] hover:brightness-110"
+                  >
+                    <MessageCircle size={16} /> Abrir WhatsApp para ver mi código
+                  </a>
+                )}
+              </div>
 
               <div className="flex justify-center gap-2.5 mt-6">
                 {[0, 1, 2, 3].map((i) => (
@@ -295,7 +342,7 @@ export default function MiembrosPage() {
                 <button onClick={() => setStage("phone")} className="text-white/50 hover:text-white">
                   ← Cambiar número
                 </button>
-                <button onClick={() => requestCode()} className="text-[#E3C77F] hover:underline">
+                <button onClick={requestCode} className="text-[#E3C77F] hover:underline">
                   Reenviar código
                 </button>
               </div>
@@ -321,7 +368,7 @@ export default function MiembrosPage() {
                       disabled={redeeming}
                       className="btn-gold px-6 py-2.5 text-sm mt-4 inline-flex items-center gap-2"
                     >
-                      {redeeming ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                      {redeeming ? <Loader2 size={15} className="animate-spin" /> : <Gift size={15} />}
                       {redeeming ? "Canjeando…" : "Canjear corte gratis"}
                     </button>
                   </div>
@@ -337,7 +384,7 @@ export default function MiembrosPage() {
                     <h2 className="font-display text-2xl mt-1">
                       {data.member.name || "Miembro del Club"}
                     </h2>
-                    <p className="font-mono text-sm text-white/50">{data.member.phone}</p>
+                    <p className="font-mono text-sm text-white/50">+591 {data.member.phone}</p>
                   </div>
                   <span className="w-12 h-12 rounded-2xl bg-[#D4A94E]/12 border border-[#D4A94E]/30 flex items-center justify-center">
                     <Scissors size={22} className="text-[#D4A94E]" />
@@ -379,6 +426,44 @@ export default function MiembrosPage() {
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Registrar mi corte */}
+                <div className="mt-5 rounded-2xl border border-white/10 bg-black/30 p-4">
+                  <p className="text-sm font-semibold flex items-center gap-2">
+                    <Scissors size={15} className="text-[#D4A94E]" /> ¿Te cortaste hoy?
+                  </p>
+                  {data.pendingRequest ? (
+                    <div className="mt-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex items-center gap-2">
+                      <Clock3 size={16} className="shrink-0" />
+                      Corte “{data.pendingRequest.serviceName}” pendiente de aprobación del administrador.
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 flex flex-col sm:flex-row gap-2">
+                      <select
+                        value={cutService}
+                        onChange={(e) => setCutService(e.target.value)}
+                        className="input-dark !py-2.5 text-sm flex-1"
+                      >
+                        {services.map((s) => (
+                          <option key={s.id} value={s.name}>{s.name}</option>
+                        ))}
+                        {services.length === 0 && <option value="Corte">Corte</option>}
+                      </select>
+                      <button
+                        onClick={registerCut}
+                        disabled={requestingCut}
+                        className="btn-gold px-5 py-2.5 text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                      >
+                        {requestingCut ? <Loader2 size={15} className="animate-spin" /> : <Scissors size={15} />}
+                        {requestingCut ? "Registrando…" : "Registrar mi corte"}
+                      </button>
+                    </div>
+                  )}
+                  {cutMsg && <p className="text-xs text-emerald-300 mt-2">{cutMsg}</p>}
+                  <p className="text-[0.72rem] text-white/35 mt-2">
+                    El sello se suma cuando el administrador apruebe tu corte.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5 mt-5 text-center">
