@@ -12,7 +12,7 @@ export const SHOP = {
 
 // Acceso al Panel de Administración (NO mostrar en la interfaz de login)
 export const ADMIN_AUTH = {
-  user: "wilsterman@2027",
+  user: "Luchito",
   pass: "wilsterman@2027",
 };
 
@@ -72,7 +72,7 @@ export interface BookingDTO {
   time: string;
   clientName: string;
   clientPhone: string;
-  status: "pending" | "completed" | "cancelled";
+  status: "pending" | "confirmed" | "completed" | "cancelled";
   notes: string;
   createdAt: string;
 }

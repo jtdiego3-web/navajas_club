@@ -21,6 +21,7 @@ const K = {
   closedDates: "navajas_closed_dates",
   bookings: "navajas_bookings",
   adminPhone: "navajas_admin_phone",
+  logo: "navajas_logo",
 };
 
 export function readJSON<T>(key: string, fallback: T): T {
@@ -54,6 +55,9 @@ export function seedLocalIfEmpty() {
   }
   if (!localStorage.getItem(K.hero)) {
     writeJSON(K.hero, DEFAULT_HERO);
+  }
+  if (!localStorage.getItem(K.logo)) {
+    writeJSON(K.logo, "/logo-navajas.png");
   }
   if (!localStorage.getItem(K.gallery)) {
     const g: SiteImageDTO[] = DEFAULT_GALLERY.map((img, i) => ({

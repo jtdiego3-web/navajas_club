@@ -52,6 +52,7 @@ export default function HomeClient() {
               fill
               className="object-cover"
               priority
+              unoptimized={hero.startsWith("data:")}
             />
           ) : (
             <div className="w-full h-full bg-[#2B2B2B] animate-pulse" />
@@ -223,6 +224,7 @@ export default function HomeClient() {
                   alt={g.caption || `Galería ${i + 1}`}
                   fill
                   className="object-cover group-hover:scale-105 transition-transform duration-500"
+                  unoptimized={g.url.startsWith("data:")}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
                 <p className="absolute bottom-3 left-3 right-3 text-left text-xs sm:text-sm font-medium text-[#F5F2EB]">
@@ -381,7 +383,7 @@ export default function HomeClient() {
             <ChevronLeft size={20} />
           </button>
           <div className="relative w-full max-w-3xl aspect-[4/3] rounded-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <Image src={gallery[lightbox].url} alt={gallery[lightbox].caption} fill className="object-contain bg-black" />
+            <Image src={gallery[lightbox].url} alt={gallery[lightbox].caption} fill className="object-contain bg-black" unoptimized={gallery[lightbox].url.startsWith("data:")} />
           </div>
           <button
             onClick={(e) => { e.stopPropagation(); setLightbox((lightbox + 1) % gallery.length); }}

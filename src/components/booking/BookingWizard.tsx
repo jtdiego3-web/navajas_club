@@ -29,9 +29,9 @@ import {
 } from "@/lib/constants";
 import ServiceIcon from "../ServiceIcon";
 import { downloadICS, googleCalendarUrl } from "@/lib/calendar";
-import { bookingMessageToAdmin, waLink } from "@/lib/whatsapp";
+import { bookingConfirmToClient, bookingMessageToAdmin, waLink } from "@/lib/whatsapp";
 import { SHOP } from "@/lib/constants";
-import { isValidBOPhone, nationalBO } from "@/lib/phone";
+import { isValidBOPhone, nationalBO, toIntlBO } from "@/lib/phone";
 
 interface Props {
   services: ServiceDTO[];
@@ -100,7 +100,7 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
       .then((r) => r.json())
       .then((j) => {
         const rows: BookingDTO[] = j.data ?? [];
-        setDayBookings(rows.filter((b) => b.status === "pending"));
+        setDayBookings(rows.filter((b) => b.status === "pending" || b.status === "confirmed"));
       })
       .catch(() => setDayBookings([]))
       .finally(() => setLoadingSlots(false));
@@ -166,7 +166,30 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
         });
       }, 600);
 
-      // 2) Notificación WhatsApp al admin (webhook listo para proveedor real)
+      // 2) Confirmación inmediata al WhatsApp del cliente (disparo directo)
+      try {
+        const wbr = await fetch("/api/whatsapp-booking", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            to: booking.clientPhone,
+            clientName: booking.clientName,
+            serviceName: booking.serviceName,
+            price: booking.price,
+            date: booking.date,
+            time: booking.time,
+            address,
+          }),
+        });
+        const wbj = await wbr.json();
+        if (wbr.ok && wbj.ok && wbj.data?.waLink) {
+          window.open(wbj.data.waLink, "_blank");
+        }
+      } catch {
+        /* silencioso */
+      }
+
+      // 3) Registro silencioso en la bandeja del administrador (consulta y control)
       try {
         await fetch("/api/whatsapp", {
           method: "POST",
@@ -212,16 +235,14 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
     setWaSent(false);
   }
 
-  const adminWa = done
+  const clientWa = done
     ? waLink(
-        adminPhone || SHOP.phoneAdmin,
-        bookingMessageToAdmin({
+        toIntlBO(done.clientPhone),
+        bookingConfirmToClient({
+          clientName: done.clientName,
           serviceName: done.serviceName,
           date: done.date,
           time: done.time,
-          clientName: done.clientName,
-          clientPhone: done.clientPhone,
-          price: done.price,
           address,
         })
       )
@@ -534,14 +555,14 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center">
               <PartyPopper size={28} className="text-emerald-300" />
             </div>
-            <h3 className="font-display text-2xl sm:text-3xl mt-4">¡Cita registrada, {done.clientName.split(" ")[0]}!</h3>
+            <h3 className="font-display text-2xl sm:text-3xl mt-4">¡Cita confirmada, {done.clientName.split(" ")[0]}!</h3>
             <p className="text-sm text-[#F5F2EB]/60 mt-2">
               <span className="text-[#E3C77F] font-semibold">{done.serviceName}</span> ·{" "}
               <span className="capitalize">{formatDateES(done.date)}</span> a las{" "}
               <span className="font-semibold">{done.time}</span>
             </p>
             <p className="text-xs text-white/40 mt-1">
-              {address} · Hemos descargado el .ics y avisado a la barbería.
+              {address} · Descargamos el .ics y enviamos tu confirmación por WhatsApp.
             </p>
 
             <div className="grid sm:grid-cols-2 gap-2.5 mt-6 text-left">
@@ -576,12 +597,12 @@ export default function BookingWizard({ services, hours, closedDates, adminPhone
                 <Download size={17} className="text-[#D4A94E]" /> Descargar .ics (Apple/Outlook)
               </button>
               <a
-                href={adminWa}
+                href={clientWa}
                 target="_blank"
                 rel="noreferrer"
                 className="px-4 py-3 text-sm rounded-xl inline-flex items-center justify-center gap-2 bg-[#25D366] text-[#0b3d1f] font-semibold hover:brightness-110 transition"
               >
-                <MessageCircle size={17} /> Confirmar por WhatsApp
+                <MessageCircle size={17} /> Reenviar confirmación
               </a>
               <button
                 onClick={reset}

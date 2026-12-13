@@ -1,7 +1,29 @@
+"use client";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { LS_KEYS, readJSON } from "@/lib/store";
+
+const DEFAULT_LOGO = "/logo-navajas.png";
 
 export default function Logo({ size = 44, withText = true }: { size?: number; withText?: boolean }) {
+  const [src, setSrc] = useState<string>(DEFAULT_LOGO);
+
+  // El logo es editable desde el Panel de Administración (CMS) y persiste
+  // en localStorage + base de datos. Se actualiza en vivo en toda la web.
+  useEffect(() => {
+    const sync = () => {
+      setSrc(readJSON<string>(LS_KEYS.logo, DEFAULT_LOGO) || DEFAULT_LOGO);
+    };
+    sync();
+    window.addEventListener("navajas:update", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("navajas:update", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
   return (
     <Link href="/" className="flex items-center gap-3 group">
       {/* El logo original es dorado sobre marrón oscuro: lo integramos con blend + marco dorado
@@ -11,11 +33,12 @@ export default function Logo({ size = 44, withText = true }: { size?: number; wi
         style={{ width: size, height: size }}
       >
         <Image
-          src="/logo-navajas.png"
+          src={src}
           alt="Navaja's Club"
           fill
           className="object-cover scale-110"
           priority
+          unoptimized={src.startsWith("data:")}
         />
       </span>
       {withText && (

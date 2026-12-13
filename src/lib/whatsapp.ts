@@ -38,7 +38,7 @@ export function bookingConfirmToClient(opts: {
 }): string {
   const address = opts.address || SHOP.address;
   return (
-    `Hola ${opts.clientName}, tu cita en *Navaja's Club* está pre-registrada:\n` +
+    `Hola ${opts.clientName}, tu cita en *Navaja's Club* está confirmada ✅:\n` +
     `💈 ${opts.serviceName} · 📅 ${opts.date} ${opts.time}\n` +
     `📍 ${address}\n` +
     `Te esperamos. ¡Gracias por confiar en el Club!`
