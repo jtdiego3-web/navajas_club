@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { bookings, businessHours, closedDates, members, visits } from "@/db/schema";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { isValidBOPhone, nationalBO } from "@/lib/phone";
 
 /**
@@ -72,11 +72,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Evitar doble reserva misma fecha+hora pendiente
+    // Evitar doble reserva misma fecha+hora (pendiente o confirmada)
     const existing = await db
       .select()
       .from(bookings)
-      .where(and(eq(bookings.date, String(date)), eq(bookings.time, String(time)), eq(bookings.status, "pending")));
+      .where(
+        and(
+          eq(bookings.date, String(date)),
+          eq(bookings.time, String(time)),
+          inArray(bookings.status, ["pending", "confirmed"])
+        )
+      );
     if (existing.length > 0) {
       return NextResponse.json({ ok: false, error: "Esa hora ya está ocupada" }, { status: 409 });
     }
@@ -92,7 +98,7 @@ export async function POST(req: NextRequest) {
         time: String(time),
         clientName: String(clientName),
         clientPhone: phone,
-        status: "pending",
+        status: "confirmed",
         notes: String(notes ?? ""),
       })
       .returning();
@@ -117,7 +123,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const { id, status } = body;
     if (!id || !status) return NextResponse.json({ ok: false, error: "Falta id o status" }, { status: 400 });
-    if (!["pending", "completed", "cancelled"].includes(status)) {
+    if (!["pending", "confirmed", "completed", "cancelled"].includes(status)) {
       return NextResponse.json({ ok: false, error: "Estado no válido" }, { status: 400 });
     }
 

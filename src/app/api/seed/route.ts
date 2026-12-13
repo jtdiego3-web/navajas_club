@@ -62,6 +62,12 @@ export async function POST() {
       caption: "Portada principal",
       sortOrder: 0,
     });
+    await db.insert(siteImages).values({
+      slot: "logo",
+      url: "/logo-navajas.png",
+      caption: "Logo de la barbería",
+      sortOrder: 0,
+    });
     for (let i = 0; i < DEFAULT_GALLERY.length; i++) {
       await db.insert(siteImages).values({
         slot: "gallery",

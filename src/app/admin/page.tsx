@@ -162,7 +162,7 @@ function AdminShell({ tab, setTab, onLogout }: { tab: Tab; setTab: (t: Tab) => v
 function BookingsTab() {
   const [bookings, setBookings] = useState<BookingDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<"all" | "pending" | "completed" | "cancelled">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "confirmed" | "completed" | "cancelled">("all");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
 
@@ -189,7 +189,7 @@ function BookingsTab() {
     return () => clearInterval(t);
   }, []);
 
-  async function setStatus(id: number, status: "completed" | "cancelled" | "pending") {
+  async function setStatus(id: number, status: "completed" | "cancelled" | "pending" | "confirmed") {
     setBusyId(id);
     setMsg("");
     try {
@@ -226,7 +226,7 @@ function BookingsTab() {
     () => (filter === "all" ? bookings : bookings.filter((b) => b.status === filter)),
     [bookings, filter]
   );
-  const pending = bookings.filter((b) => b.status === "pending").length;
+  const pending = bookings.filter((b) => b.status === "pending" || b.status === "confirmed").length;
 
   // Agrupar por fecha
   const grouped = useMemo(() => {
@@ -248,12 +248,12 @@ function BookingsTab() {
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               Actualización en tiempo real (cada 8s)
             </span>{" "}
-            · {pending} pendientes
+            · {pending} confirmadas
           </p>
         </div>
         <div className="flex gap-2">
           <div className="flex gap-1.5 bg-black/40 border border-white/10 rounded-xl p-1">
-            {(["all", "pending", "completed", "cancelled"] as const).map((f) => (
+            {(["all", "confirmed", "pending", "completed", "cancelled"] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
@@ -261,7 +261,7 @@ function BookingsTab() {
                   filter === f ? "bg-[#D4A94E] text-[#1A140E] font-bold" : "text-white/55 hover:text-white"
                 }`}
               >
-                {f === "all" ? "Todas" : f === "pending" ? "Pendientes" : f === "completed" ? "Completadas" : "Canceladas"}
+                {f === "all" ? "Todas" : f === "confirmed" ? "Confirmadas" : f === "pending" ? "Pendientes" : f === "completed" ? "Completadas" : "Canceladas"}
               </button>
             ))}
           </div>
@@ -297,7 +297,7 @@ function BookingsTab() {
                 <div
                   key={b.id}
                   className={`rounded-2xl border p-4 sm:p-5 ${
-                    b.status === "pending"
+                    b.status === "pending" || b.status === "confirmed"
                       ? "vintage-card border-l-4 !border-l-[#D4A94E]"
                       : b.status === "completed"
                         ? "bg-emerald-950/30 border-emerald-400/20 border-l-4 !border-l-emerald-400"
@@ -350,7 +350,7 @@ function BookingsTab() {
                         Marcar corte completado (+1 sello)
                       </button>
                     )}
-                    {b.status === "pending" && (
+                    {(b.status === "pending" || b.status === "confirmed") && (
                       <button
                         onClick={() => setStatus(b.id, "cancelled")}
                         disabled={busyId === b.id}
@@ -359,9 +359,9 @@ function BookingsTab() {
                         <XCircle size={14} /> Cancelar
                       </button>
                     )}
-                    {b.status !== "pending" && (
+                    {b.status !== "pending" && b.status !== "confirmed" && (
                       <button
-                        onClick={() => setStatus(b.id, "pending")}
+                        onClick={() => setStatus(b.id, "confirmed")}
                         disabled={busyId === b.id}
                         className="btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
                       >
@@ -388,10 +388,11 @@ function BookingsTab() {
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
     pending: "bg-[#D4A94E]/15 text-[#E3C77F] border-[#D4A94E]/30",
+    confirmed: "bg-sky-500/15 text-sky-300 border-sky-400/30",
     completed: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
     cancelled: "bg-red-500/10 text-red-300 border-red-400/25",
   };
-  const label: Record<string, string> = { pending: "PENDIENTE", completed: "COMPLETADO", cancelled: "CANCELADA" };
+  const label: Record<string, string> = { pending: "PENDIENTE", confirmed: "CONFIRMADA", completed: "COMPLETADO", cancelled: "CANCELADA" };
   return (
     <span className={`text-[0.62rem] px-2.5 py-1 rounded-full border font-bold shrink-0 ${map[status] ?? map.pending}`}>
       {label[status] ?? status}
@@ -561,6 +562,7 @@ function ImagesTab() {
   const [newCaption, setNewCaption] = useState("");
   const fileHero = useRef<HTMLInputElement>(null);
   const fileGal = useRef<HTMLInputElement>(null);
+  const fileLogo = useRef<HTMLInputElement>(null);
 
   const hero = images.find((i) => i.slot === "hero");
   const gallery = images.filter((i) => i.slot === "gallery").sort((a, b) => a.sortOrder - b.sortOrder);
@@ -629,6 +631,45 @@ function ImagesTab() {
     } catch { setMsg("Error al guardar portada."); }
   }
 
+  const logoImg = images.find((i) => (i.slot as string) === "logo");
+  const logoUrl =
+    logoImg?.url || readJSON<string>(LS_KEYS.logo, "/logo-navajas.png") || "/logo-navajas.png";
+
+  async function setLogoUrl(url: string) {
+    setMsg("");
+    if (!url) return;
+    // 1) Instantáneo en localStorage (Header, Footer y marca se actualizan al momento)
+    writeJSON(LS_KEYS.logo, url);
+    // 2) Persistir en Postgres
+    try {
+      if (logoImg && logoImg.id > 0) {
+        const r = await fetch("/api/gallery", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: logoImg.id, url, slot: "logo" }),
+        });
+        const j = await r.json();
+        if (j.ok) {
+          setImages(images.map((i) => (i.id === logoImg.id ? { ...i, url } : i)));
+          setMsg("✓ Logo actualizado en toda la web.");
+        }
+      } else {
+        const r = await fetch("/api/gallery", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slot: "logo", url, caption: "Logo de la barbería", sortOrder: 0 }),
+        });
+        const j = await r.json();
+        if (j.ok) {
+          setImages([...images, j.data]);
+          setMsg("✓ Logo actualizado en toda la web.");
+        }
+      }
+    } catch {
+      setMsg("Error al guardar el logo.");
+    }
+  }
+
   async function addGallery(url: string, caption: string) {
     if (!url) return;
     try {
@@ -686,12 +727,69 @@ function ImagesTab() {
       {msg && <div className="mb-4 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 text-sm">{msg}</div>}
       {loading && <p className="text-white/40 text-sm">Cargando…</p>}
 
+      {/* LOGO */}
+      <div className="vintage-card rounded-2xl p-5 mb-5">
+        <h3 className="font-semibold mb-3">✦ Logo de la barbería</h3>
+        <div className="grid md:grid-cols-2 gap-4 items-start">
+          <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-black p-4">
+            <span className="relative overflow-hidden rounded-full shrink-0 ring-1 ring-[#D4A94E]/50" style={{ width: 72, height: 72 }}>
+              {logoUrl.startsWith("data:") ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoUrl} alt="Logo actual" className="object-cover w-full h-full" />
+              ) : (
+                <Image src={logoUrl} alt="Logo actual" fill className="object-cover" />
+              )}
+            </span>
+            <p className="text-xs text-white/45 leading-relaxed">
+              Se muestra en el Header, el Footer y todas las vistas con la marca.
+              Se recomienda fondo oscuro para integrarse con el diseño.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <input
+              placeholder="Pegar URL del logo…"
+              className="input-dark text-sm"
+              defaultValue={logoUrl.startsWith("data:") ? "" : logoUrl}
+              id="logo-url"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  const el = document.getElementById("logo-url") as HTMLInputElement;
+                  setLogoUrl(el.value.trim());
+                }}
+                className="btn-gold flex-1 py-2.5 text-sm"
+              >
+                Usar URL
+              </button>
+              <button onClick={() => fileLogo.current?.click()} className="btn-ghost flex-1 py-2.5 text-sm">
+                Subir local
+              </button>
+              <input
+                ref={fileLogo}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    const url = await fileToDataUrl(f);
+                    setLogoUrl(url);
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* HERO */}
       <div className="vintage-card rounded-2xl p-5 mb-5">
         <h3 className="font-semibold mb-3">📸 Foto de portada (Hero)</h3>
         <div className="grid md:grid-cols-2 gap-4 items-start">
           <div className="relative h-48 rounded-xl overflow-hidden border border-white/10 bg-black">
-            {hero?.url && <Image src={hero.url} alt="Portada" fill className="object-cover" />}
+            {hero?.url && <Image src={hero.url} alt="Portada" fill className="object-cover" unoptimized={hero.url.startsWith("data:")} />}
           </div>
           <div className="space-y-2.5">
             <input
@@ -764,7 +862,7 @@ function ImagesTab() {
           {gallery.map((g) => (
             <div key={g.id} className="rounded-xl overflow-hidden border border-white/10 bg-black/40">
               <div className="relative h-36">
-                <Image src={g.url} alt={g.caption} fill className="object-cover" />
+                <Image src={g.url} alt={g.caption} fill className="object-cover" unoptimized={g.url.startsWith("data:")} />
                 <button onClick={() => remove(g.id)} className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/70 text-red-300 hover:bg-red-500/30">
                   <Trash2 size={14} />
                 </button>

@@ -90,6 +90,8 @@ export function useSiteData() {
       if (apiGallery && apiGallery.length) {
         const heroImg = apiGallery.find((g) => g.slot === "hero");
         const gal = apiGallery.filter((g) => g.slot === "gallery");
+        const logoImg = apiGallery.find((g) => (g.slot as string) === "logo");
+        if (logoImg?.url) writeJSON(LS_KEYS.logo, logoImg.url);
         if (heroImg) {
           setHero(heroImg.url);
           writeJSON(LS_KEYS.hero, heroImg.url);
